@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Aether — Fact Verification</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+
+:root{
+  --bg-base:#0b0c0f;
+  --bg-surface:#111318;
+  --bg-elevated:#181b22;
+  --text-primary:#e2e5f0;
+  --text-secondary:#7a8090;
+  --border-subtle:#1e2130;
+  --blue:#4d7fff;
+  --red:#e05535;
+  --green:#2ec87a;
+  --gray:#3a3f4b;
+  --gray-hover:#5a6270;
+  --font:'Space Grotesk',sans-serif;
+}
+
+body{background:var(--bg-base);color:var(--text-primary);font-family:var(--font);}
+.app{display:flex;height:100vh;}
+
+.sidebar{
+  width:260px;
+  background:var(--bg-surface);
+  border-right:1px solid var(--border-subtle);
+  padding:20px;
+  overflow:auto;
+}
+
+.main{flex:1;padding:20px;overflow:auto;}
+.topbar{padding:15px;border-bottom:1px solid var(--border-subtle);margin-bottom:20px;}
+
+.scanner-hero{background:var(--bg-elevated);padding:20px;border-radius:10px;}
+.scanner-row{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+
+.scanner-input{
+  flex:1;
+  padding:10px;
+  border-radius:6px;
+  border:1px solid var(--border-subtle);
+  background:#0f1117;
+  color:white;
+}
+
+.file-input{
+  padding:10px;
+  background:#0f1117;
+  border:1px solid var(--border-subtle);
+  border-radius:6px;
+  color:white;
+}
+
+.scan-btn{
+  padding:10px 16px;
+  background:var(--blue);
+  border:none;
+  color:white;
+  border-radius:6px;
+  cursor:pointer;
+}
+
+/* 🔥 NEW GREY BUTTON STYLE */
+.gray-btn{
+  padding:10px 16px;
+  background:var(--gray);
+  border:none;
+  color:white;
+  border-radius:6px;
+  cursor:pointer;
+  transition:0.25s ease;
+}
+
+.gray-btn:hover{
+  background:var(--gray-hover);
+  transform:translateY(-1px);
+}
+
+.result-card{
+  margin-top:20px;
+  padding:15px;
+  background:var(--bg-elevated);
+  border-radius:10px;
+  border:1px solid var(--border-subtle);
+}
+
+.result-badge{padding:5px 10px;border-radius:20px;font-size:12px;display:inline-block;margin-top:8px;}
+.rb-fake{background:rgba(224,85,53,0.2);color:var(--red);}
+.rb-authentic{background:rgba(46,200,122,0.2);color:var(--green);}
+
+.bar{
+  height:10px;
+  background:#0f1117;
+  border-radius:5px;
+  margin-top:10px;
+  overflow:hidden;
+  display:flex;
+}
+
+.history-item{
+  padding:10px;
+  border-bottom:1px solid var(--border-subtle);
+  font-size:13px;
+  cursor:pointer;
+}
+
+.history-item:hover{background:#0f1117;}
+
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);justify-content:center;align-items:center;}
+.overlay.on{display:flex;}
+
+.spinner{width:40px;height:40px;border:3px solid #333;border-top:3px solid var(--blue);border-radius:50%;animation:spin 1s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+.preview{margin-top:10px;max-width:200px;border-radius:8px;display:none;}
+
+.full-news{
+  margin-top:12px;
+  padding:10px;
+  background:#0f1117;
+  border-radius:8px;
+  border:1px solid var(--border-subtle);
+  font-size:13px;
+  line-height:1.4;
+}
+
+.chart-box{
+  margin-top:15px;
+  background:#0f1117;
+  padding:10px;
+  border-radius:8px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<div class="sidebar">
+  <h3>Aether</h3>
+  <h4 style="margin-top:20px;">History</h4>
+  <div id="history"></div>
+</div>
+
+<div class="main">
+
+  <div class="topbar">
+    <h3>Scanner</h3>
+  </div>
+
+  <div class="scanner-hero">
+
+    <div class="scanner-row">
+      <input id="claimInput" class="scanner-input" placeholder="Enter claim..." />
+    </div>
+
+    <!-- 🔥 UPDATED BUTTONS -->
+    <div class="scanner-row">
+      <button class="gray-btn" onclick="generateFake()">Generate Fake News</button>
+      <button class="gray-btn" onclick="generateReal()">Generate Real News</button>
+    </div>
+
+    <div class="scanner-row">
+      <input type="file" id="imageInput" class="file-input" accept="image/*" onchange="previewImage(event)" />
+      <button class="scan-btn" onclick="runScan()">Analyse Text</button>
+      <button class="scan-btn" onclick="runImageScan()">Analyse Image</button>
+    </div>
+
+    <img id="preview" class="preview" />
+
+  </div>
+
+  <div id="resultWrap"></div>
+
+</div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="spinner"></div>
+</div>
+
+<script>
+
+let historyData = JSON.parse(localStorage.getItem('history') || '[]');
+renderHistory();
+
+function generateFake(){
+  const fakeNews = [
+    "Aliens landed in Delhi and government confirmed contact",
+    "India banned gravity after new physics discovery",
+    "WhatsApp will charge ₹5000 per message",
+    "Scientists proved humans can fly using brain power"
+  ];
+  document.getElementById("claimInput").value =
+    fakeNews[Math.floor(Math.random()*fakeNews.length)];
+}
+
+function generateReal(){
+  const realNews = [
+    "India hosted G20 Summit in New Delhi",
+    "ISRO launched Chandrayaan-3 successfully",
+    "WHO declared COVID-19 pandemic in 2020",
+    "India launched Aditya-L1 solar mission"
+  ];
+  document.getElementById("claimInput").value =
+    realNews[Math.floor(Math.random()*realNews.length)];
+}
+
+function saveHistory(item){
+  historyData.unshift(item);
+  localStorage.setItem('history', JSON.stringify(historyData));
+  renderHistory();
+}
+
+function renderHistory(){
+  document.getElementById('history').innerHTML = historyData.map(h => `
+    <div class="history-item" onclick="loadHistory(\`${h.text.replace(/`/g,'')}\`)">
+      ${h.text.substring(0,40)}...
+    </div>
+  `).join('');
+}
+
+function loadHistory(text){
+  document.getElementById('claimInput').value = text;
+}
+
+function previewImage(event){
+  const img = document.getElementById('preview');
+  img.src = URL.createObjectURL(event.target.files[0]);
+  img.style.display='block';
+}
+
+async function runScan(){
+  const text = document.getElementById('claimInput').value.trim();
+  if(!text) return;
+  analyse({text});
+}
+
+async function runImageScan(){
+  const file = document.getElementById('imageInput').files[0];
+  if(!file) return;
+  analyse({image:file});
+}
+
+let chartInstance = null;
+
+async function analyse(payload){
+  const overlay = document.getElementById('overlay');
+  overlay.classList.add('on');
+
+  try{
+    let formData = new FormData();
+    if(payload.text) formData.append('news', payload.text);
+    if(payload.image) formData.append('image', payload.image);
+
+    const res = await fetch('/api/predict',{method:'POST',body:formData});
+    const data = await res.json();
+
+    overlay.classList.remove('on');
+
+    const fake = data.fake || 0.3;
+    const real = data.real || 0.7;
+
+    window.lastSourceUrl = data.source_url || "";
+
+    let fullNewsHTML = '';
+    if(data.full_news && data.label==="real"){
+      fullNewsHTML = `<div class="full-news">${data.full_news}</div>`;
+    }
+
+    document.getElementById('resultWrap').innerHTML = `
+      <button class="scan-btn" onclick="openSource()">Open Trusted Source</button>
+
+      <div class="result-card">
+        <div>${payload.text}</div>
+
+        <div class="bar">
+          <div style="width:${real*100}%;background:var(--green)"></div>
+          <div style="width:${fake*100}%;background:var(--red)"></div>
+        </div>
+
+        <div>Real: ${(real*100).toFixed(1)}% | Fake: ${(fake*100).toFixed(1)}%</div>
+
+        <span class="result-badge ${fake>real?'rb-fake':'rb-authentic'}">
+          ${fake>real?'FAKE':'REAL'}
+        </span>
+
+        <div class="chart-box">
+          <canvas id="resultChart"></canvas>
+        </div>
+
+        ${fullNewsHTML}
+      </div>
+    `;
+
+    const ctx = document.getElementById("resultChart");
+
+    if(chartInstance) chartInstance.destroy();
+
+    chartInstance = new Chart(ctx,{
+      type:'bar',
+      data:{
+        labels:['Real','Fake'],
+        datasets:[{
+          data:[real*100,fake*100],
+          backgroundColor:['#2ec87a','#e05535']
+        }]
+      },
+      options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,max:100}}}
+    });
+
+  }catch(e){
+    overlay.classList.remove('on');
+    console.error(e);
+  }
+}
+
+function openSource(){
+  if(window.lastSourceUrl) window.open(window.lastSourceUrl,"_blank");
+  else alert("No source");
+}
+
+</script>
+
+</body>
+</html>
